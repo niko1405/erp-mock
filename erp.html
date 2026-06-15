@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>ERP – Rechnungserfassung</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f5f5f5;
+        }
+        h1 { margin-bottom: 10px; }
+        h2 { margin-top: 20px; }
+        .layout {
+            display: grid;
+            grid-template-columns: 260px 1fr;
+            gap: 15px;
+        }
+        .panel {
+            background: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 0 4px rgba(0,0,0,0.1);
+        }
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 3px;
+        }
+        input, select {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 5px 7px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            font-size: 0.9em;
+        }
+        th, td {
+            border: 1px solid #ccc;
+            padding: 4px;
+        }
+        thead {
+            background: #e0e0e0;
+        }
+        table input, table select {
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .btn {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+            font-size: 0.9em;
+            margin: 2px 0;
+        }
+        .btn-primary { background: #1976d2; color: #fff; }
+        .btn-secondary { background: #757575; color: #fff; }
+        .btn-danger { background: #d32f2f; color: #fff; }
+        .btn-block { width: 100%; text-align: center; }
+        .summary {
+            margin-top: 10px;
+            text-align: right;
+        }
+        .summary div { margin: 2px 0; }
+        .summary .label {
+            font-weight: bold;
+            display: inline-block;
+            width: 140px;
+        }
+        .summary .value {
+            display: inline-block;
+            width: 120px;
+            text-align: right;
+        }
+        .invoice-list-item {
+            padding: 6px;
+            border-radius: 4px;
+            cursor: pointer;
+            border: 1px solid transparent;
+            margin-bottom: 4px;
+        }
+        .invoice-list-item.active {
+            border-color: #1976d2;
+            background: #e3f2fd;
+        }
+        .invoice-list-item:hover {
+            background: #f0f0f0;
+        }
+        .footer {
+            margin-top: 15px;
+            font-size: 0.8em;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+<h1>ERP – Rechnungserfassung</h1>
+
+<div class="layout">
+    <!-- Linke Seite: Rechnungsübersicht -->
+    <div class="panel">
+        <h2>Rechnungen</h2>
+        <button type="button" class="btn btn-primary btn-block" onclick="newInvoice()">+ Neue Rechnung</button>
+        <button type="button" class="btn btn-secondary btn-block" onclick="saveCurrentInvoice()">Rechnung speichern / aktualisieren</button>
+        <hr>
+        <div id="invoiceList"></div>
+    </div>
+
+    <!-- Rechte Seite: Aktuelle Rechnung -->
+    <div class="panel">
+        <h2>Rechnungsdaten</h2>
+        <div class="grid-2">
+            <div>
+                <label for="invoiceNumber">Rechnungsnummer</label>
+                <input type="text" id="invoiceNumber" placeholder="z. B. 2026-001">
+            </div>
+            <div>
+                <label for="invoiceDate">Rechnungsdatum</label>
+                <input type="date" id="invoiceDate">
+            </div>
+            <div>
+                <label for="customerName">Lieferantenname</label>
+                <input type="text" id="customerName" placeholder="z. B. Muster GmbH">
+            </div>
+            <div>
+                <label for="customerNumber">Kundennummer</label>
+                <input type="text" id="customerNumber" placeholder="z. B. K-1001">
+            </div>
+            <div>
+                <label for="paymentTerms">Zahlungsziel</label>
+                <input type="text" id="paymentTerms" placeholder="z. B. 14 Tage netto">
+            </div>
+            <div>
+                <label for="invoiceNotes">Bemerkungen</label>
+                <input type="text" id="invoiceNotes" placeholder="optionale Hinweise">
+            </div>
+        </div>
+
+        <h2>Rechnungsposten</h2>
+        <button type="button" class="btn btn-primary" onclick="addItemRow()">+ Position hinzufügen</button>
+
+        <table>
+            <thead>
+            <tr>
+                <th>Pos.</th>
+                <th>Beschreibung</th>
+                <th>Menge</th>
+                <th>Einheit</th>
+                <th>Einzelpreis (Netto)</th>
+                <th>Steuer (%)</th>
+                <th>Netto</th>
+                <th>Steuer</th>
+                <th>Brutto</th>
+                <th>Entf.</th>
+            </tr>
+            </thead>
+            <tbody id="itemsBody">
+            <!-- dynamische Zeilen -->
+            </tbody>
+        </table>
+
+        <div class="summary">
+            <div><span class="label">Gesamt Netto:</span> <span class="value" id="totalNet">0,00 €</span></div>
+            <div><span class="label">Gesamt Steuer:</span> <span class="value" id="totalTax">0,00 €</span></div>
+            <div><span class="label">Gesamt Brutto:</span> <span class="value" id="totalGross">0,00 €</span></div>
+        </div>
+
+        <div class="footer">
+            Daten werden in LocalStorage des Browsers gespeichert. Kein echter ERP-Ersatz.
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- Datenhaltung ---
+    let invoices = [];      
+    let currentInvoiceId = null;
+    let itemRowCounter = 0;
+
+    const STORAGE_KEY = 'mini_erp_invoices';
+
+    // --- Helper ---
+    function formatCurrency(value) {
+        if (isNaN(value) || !isFinite(value)) value = 0;
+        return value.toLocaleString('de-DE', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        }) + ' €';
+    }
+
+    function generateId() {
+        return 'inv_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+    }
+
+    function loadFromStorage() {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        try {
+            invoices = JSON.parse(raw) || [];
+        } catch (e) {
+            invoices = [];
+        }
+    }
+
+    function saveToStorage() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(invoices));
+    }
+
+    // --- UI: Rechnungen-Liste ---
+    function renderInvoiceList() {
+        const container = document.getElementById('invoiceList');
+        container.innerHTML = '';
+
+        if (invoices.length === 0) {
+            container.textContent = 'Noch keine Rechnungen gespeichert.';
+            return;
+        }
+
+        invoices.forEach(inv => {
+            const div = document.createElement('div');
+            div.className = 'invoice-list-item' + (inv.id === currentInvoiceId ? ' active' : '');
+            div.onclick = () => loadInvoice(inv.id);
+
+            const number = inv.meta.invoiceNumber || '(ohne Nummer)';
+            const customer = inv.meta.customerName || '(kein Kunde)';
+            const date = inv.meta.invoiceDate || '';
+
+            div.innerHTML = `<strong>${number}</strong><br>${customer}<br><small>${date}</small>`;
+            container.appendChild(div);
+        });
+    }
+
+    // --- UI: Positionen ---
+    function addItemRow(item) {
+        const tbody = document.getElementById('itemsBody');
+        const tr = document.createElement('tr');
+
+        tr.innerHTML = `
+            <td class="pos"></td>
+            <td><input type="text" class="desc" value="${item?.desc || ''}"></td>
+            <td><input type="number" class="qty" min="0" step="0.01" value="${item?.qty ?? 1}"></td>
+            <td><input type="text" class="unit" value="${item?.unit || 'Stk.'}"></td>
+            <td><input type="number" class="price" min="0" step="0.01" value="${item?.price ?? 0}"></td>
+            <td>
+                <select class="vat">
+                    <option value="19">19 %</option>
+                    <option value="7">7 %</option>
+                    <option value="0">0 %</option>
+                </select>
+            </td>
+            <td class="lineNet">0,00 €</td>
+            <td class="lineTax">0,00 €</td>
+            <td class="lineGross">0,00 €</td>
+            <td><button type="button" class="btn btn-danger btn-delete">X</button></td>
+        `;
+
+        tbody.appendChild(tr);
+
+        // Steuersatz setzen (falls vorhanden)
+        if (item && typeof item.vat === 'number') {
+            tr.querySelector('.vat').value = String(item.vat);
+        }
+
+        // HIER IST DIE MAGIE FÜR UIPATH:
+        renumberPositions();
+        recalculateTotals();
+    }
+
+    // Diese Funktion vergibt nun harte IDs (desc_1, qty_1 etc.) für UiPath!
+    function renumberPositions() {
+        const rows = document.querySelectorAll('#itemsBody tr');
+        let i = 1;
+        rows.forEach(r => {
+            r.querySelector('.pos').textContent = i;
+            r.querySelector('.desc').id = 'desc_' + i;
+            r.querySelector('.qty').id = 'qty_' + i;
+            r.querySelector('.unit').id = 'unit_' + i;
+            r.querySelector('.price').id = 'price_' + i;
+            r.querySelector('.vat').id = 'vat_' + i;
+            i++;
+        });
+        itemRowCounter = rows.length;
+    }
+
+    // Event Delegation für Eingaben + Löschen
+    document.getElementById('itemsBody').addEventListener('input', function (e) {
+        if (e.target.matches('input, select')) {
+            recalculateTotals();
+        }
+    });
+
+    document.getElementById('itemsBody').addEventListener('click', function (e) {
+        if (e.target.classList.contains('btn-delete')) {
+            const row = e.target.closest('tr');
+            if (row) row.remove();
+            renumberPositions();
+            recalculateTotals();
+        }
+    });
+
+    // --- Summen berechnen ---
+    function recalculateTotals() {
+        let totalNet = 0;
+        let totalTax = 0;
+        let totalGross = 0;
+
+        const rows = document.querySelectorAll('#itemsBody tr');
+        rows.forEach(row => {
+            const qty = parseFloat(row.querySelector('.qty').value.replace(',', '.')) || 0;
+            const price = parseFloat(row.querySelector('.price').value.replace(',', '.')) || 0;
+            const vat = parseFloat(row.querySelector('.vat').value) || 0;
+
+            const lineNet = qty * price;
+            const lineTax = lineNet * (vat / 100);
+            const lineGross = lineNet + lineTax;
+
+            totalNet += lineNet;
+            totalTax += lineTax;
+            totalGross += lineGross;
+
+            row.querySelector('.lineNet').textContent = formatCurrency(lineNet);
+            row.querySelector('.lineTax').textContent = formatCurrency(lineTax);
+            row.querySelector('.lineGross').textContent = formatCurrency(lineGross);
+        });
+
+        document.getElementById('totalNet').textContent = formatCurrency(totalNet);
+        document.getElementById('totalTax').textContent = formatCurrency(totalTax);
+        document.getElementById('totalGross').textContent = formatCurrency(totalGross);
+    }
+
+    // --- Aktuelle Rechnung aus der Maske lesen/schreiben ---
+    function readCurrentInvoiceFromForm() {
+        const meta = {
+            invoiceNumber: document.getElementById('invoiceNumber').value.trim(),
+            invoiceDate: document.getElementById('invoiceDate').value,
+            customerName: document.getElementById('customerName').value.trim(),
+            customerNumber: document.getElementById('customerNumber').value.trim(),
+            paymentTerms: document.getElementById('paymentTerms').value.trim(),
+            invoiceNotes: document.getElementById('invoiceNotes').value.trim()
+        };
+
+        const items = [];
+        const rows = document.querySelectorAll('#itemsBody tr');
+        rows.forEach(row => {
+            items.push({
+                desc: row.querySelector('.desc').value,
+                qty: parseFloat(row.querySelector('.qty').value) || 0,
+                unit: row.querySelector('.unit').value,
+                price: parseFloat(row.querySelector('.price').value) || 0,
+                vat: parseFloat(row.querySelector('.vat').value) || 0
+            });
+        });
+
+        return { meta, items };
+    }
+
+    function writeInvoiceToForm(invoice) {
+        document.getElementById('invoiceNumber').value = invoice.meta.invoiceNumber || '';
+        document.getElementById('invoiceDate').value = invoice.meta.invoiceDate || '';
+        document.getElementById('customerName').value = invoice.meta.customerName || '';
+        document.getElementById('customerNumber').value = invoice.meta.customerNumber || '';
+        document.getElementById('paymentTerms').value = invoice.meta.paymentTerms || '';
+        document.getElementById('invoiceNotes').value = invoice.meta.invoiceNotes || '';
+
+        const tbody = document.getElementById('itemsBody');
+        tbody.innerHTML = '';
+        itemRowCounter = 0;
+
+        if (invoice.items && invoice.items.length > 0) {
+            invoice.items.forEach(it => addItemRow(it));
+        } else {
+            addItemRow();
+        }
+        recalculateTotals();
+    }
+
+    // --- Rechnungs-Operationen ---
+    function newInvoice() {
+        currentInvoiceId = null;
+        writeInvoiceToForm({ meta: {}, items: [] });
+        renderInvoiceList();
+    }
+
+    function saveCurrentInvoice() {
+        const data = readCurrentInvoiceFromForm();
+
+        if (!data.meta.invoiceNumber) {
+            alert('Bitte eine Rechnungsnummer eingeben.');
+            return;
+        }
+
+        if (!currentInvoiceId) {
+            currentInvoiceId = generateId();
+            invoices.push({ id: currentInvoiceId, meta: data.meta, items: data.items });
+        } else {
+            const idx = invoices.findIndex(inv => inv.id === currentInvoiceId);
+            if (idx !== -1) {
+                invoices[idx].meta = data.meta;
+                invoices[idx].items = data.items;
+            } else {
+                invoices.push({ id: currentInvoiceId, meta: data.meta, items: data.items });
+            }
+        }
+
+        saveToStorage();
+        renderInvoiceList();
+    }
+
+    function loadInvoice(id) {
+        const inv = invoices.find(i => i.id === id);
+        if (!inv) return;
+        currentInvoiceId = id;
+        writeInvoiceToForm(inv);
+        renderInvoiceList();
+    }
+
+    // --- Initialisierung ---
+    window.addEventListener('DOMContentLoaded', () => {
+        loadFromStorage();
+        renderInvoiceList();
+
+        if (invoices.length > 0) {
+            currentInvoiceId = invoices[0].id;
+            writeInvoiceToForm(invoices[0]);
+        } else {
+            newInvoice();
+        }
+    });
+</script>
+</body>
+</html>
